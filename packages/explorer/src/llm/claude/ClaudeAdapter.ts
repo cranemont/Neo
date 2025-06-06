@@ -1,10 +1,3 @@
-import {
-  type AssistantMessage,
-  RedactedThinkingAssistantMessage,
-  TextAssistantMessage,
-  ThinkingAssistantMessage,
-  ToolUseAssistantMessage,
-} from '../message/assistant/AssistantMessage.js';
 import type {
   ContentBlock,
   ContentBlockParam,
@@ -13,13 +6,21 @@ import type {
   MessageParam,
   TextBlockParam,
 } from '@anthropic-ai/sdk/resources/index';
-import { AssistantMessageType } from '../message/types/AssistantMessageType.js';
-import { BaseUserMessage, type UserMessage } from '../message/user/UserMessage.js';
-import { UserMessageType } from '../message/types/UserMessageType.js';
+import logger from '../../logger.js';
+import type { MessageAdaptor } from '../interface/MessageAdaptor.js';
+import {
+  type AssistantMessage,
+  RedactedThinkingAssistantMessage,
+  TextAssistantMessage,
+  ThinkingAssistantMessage,
+  ToolUseAssistantMessage,
+} from '../message/assistant/AssistantMessage.js';
 import { LLMResponse } from '../message/assistant/LLMResponse.js';
 import { ToolUse } from '../message/assistant/ToolUse.js';
+import { AssistantMessageType } from '../message/types/AssistantMessageType.js';
 import type { ConversationMessage } from '../message/types/ConversationMessage.js';
-import type { MessageAdaptor } from '../interface/MessageAdaptor.js';
+import { UserMessageType } from '../message/types/UserMessageType.js';
+import { BaseUserMessage, type UserMessage } from '../message/user/UserMessage.js';
 
 export class ClaudeAdapter implements MessageAdaptor<MessageParam[], Message> {
   toResponse(message: Message): LLMResponse {
@@ -28,13 +29,13 @@ export class ClaudeAdapter implements MessageAdaptor<MessageParam[], Message> {
 
     switch (message.stop_reason) {
       case 'end_turn':
-        console.log('End of turn reached');
+        logger.info('End of turn reached');
         return LLMResponse.of(id, messages, message);
       case 'tool_use':
-        console.log('Tool use detected');
+        logger.info('Tool use detected');
         return LLMResponse.ofToolUse(id, messages, message);
       case 'max_tokens':
-        console.log('Max tokens reached');
+        logger.info('Max tokens reached');
         return LLMResponse.ofMaxTokens(id, messages, message);
       default:
         throw new Error(`Unhandled stop reason: ${message.stop_reason}, response: ${message}`);
