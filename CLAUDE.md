@@ -1,110 +1,29 @@
-# CLAUDE.md
+# 개발 가이드
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+설치, 로컬 예제, Gemini 탐색의 실행 순서는 [README](README.md)에 있습니다. 명령은 저장소 루트에서 실행합니다.
 
-## Project Overview
+## 패키지
 
-Neo is a QA automation platform that combines LLM intelligence with Playwright browser automation to create AI-powered testing workflows. It uses a pnpm workspace monorepo structure with TypeScript and ESM modules.
+| 패키지 | 수정할 때 먼저 볼 파일 |
+| --- | --- |
+| `explorer` | [program.ts](packages/explorer/src/program.ts)에서 CLI를 정의하고 [config.ts](packages/explorer/src/config.ts)에서 YAML 필드를 검증합니다. |
+| `playwright-mcp` | [server.ts](packages/playwright-mcp/server.ts)에서 브라우저 실행 옵션을 읽고 표준 입출력으로 탐색기의 요청을 받습니다. |
+| `test-runner` | [ScenarioConverter.ts](packages/test-runner/src/converter/ScenarioConverter.ts)에서 JSON 시나리오를 Playwright 테스트로 변환합니다. |
+| `client-electron` | [main.ts](packages/client-electron/src/main.ts)에서 tRPC로 탐색기를 호출합니다. |
 
-## Key Commands
+## Electron 화면 실행
 
-### Build and Code Quality
-```bash
-pnpm build                # Build all packages sequentially
-pnpm lint                 # Run Biome linter with auto-fix
-pnpm format              # Format code with Biome
-```
+CLI와 로컬 예제는 Electron 실행 파일이 필요 없어 기본 설치에서 다운로드를 생략합니다. 데스크톱 화면을 열려면 Node.js 22에서 아래 명령을 실행합니다.
 
-### Explorer Package - Test Automation
-```bash
-pnpm start:explore       # Explore scenarios using LLM/MCP
-pnpm start:explore-file  # Explore using YAML configuration file
-pnpm start:record        # Record user actions and generate test code
-pnpm report:test         # Run Playwright tests in report directory
-pnpm report:show         # Show Playwright test report on port 9999
-```
-
-### Development Commands
-```bash
-# Run specific test by name
-pnpm --filter explorer report:test -- --grep "test name"
-
-# Run package-specific scripts
-pnpm --filter <package-name> <script>
-
-# Start Electron client
+```sh
+node packages/client-electron/node_modules/electron/install.js
 pnpm start:client
-
-# Start MCP server (from playwright-mcp package)
-pnpm --filter playwright-mcp start
 ```
 
-## Architecture
+`QA Agent` 창에서 시나리오와 시작 주소를 입력할 수 있습니다. 창을 열면 탐색 서버가 `127.0.0.1:3000`에서 시작합니다. `Run Test`를 실행하려면 Gemini API 키를 입력합니다.
 
-### Monorepo Packages
-- **packages/explorer**: Core LLM-powered test scenario exploration and code generation engine
-- **packages/playwright-mcp**: MCP server providing Playwright browser automation tools
-- **packages/test-runner**: Converts test scenarios to Playwright test files and executes them
-- **packages/client-electron**: Electron-based desktop GUI with tRPC communication
+## 변경 확인
 
-### Explorer Package Architecture
-
-1. **LLM Abstraction Layer** (`src/llm/`): Plugin-based architecture for multiple LLM providers
-   - `LLMClient` base class with provider-specific adapters
-   - `GeminiAdapter` and `ClaudeAdapter` implementations
-   - Message system with user/assistant/tool result types
-
-2. **MCP Integration** (`src/mcp/`): Protocol-based browser automation
-   - `MCPClient` interface for tool discovery and execution
-   - `PlaywrightMcpClient` for Playwright-specific operations
-   - Stdio transport communication with MCP server
-
-3. **Code Generation Engine** (`src/codegen/`): Context-driven test generation
-   - `PlaywrightCodegen`: Orchestrates LLM queries and MCP tool execution
-   - `ExecutionContext`: Manages scenario state and execution history
-   - `UserInput`: Handles test data and user interactions
-
-4. **Test Execution Flow**:
-   - Parse scenario configuration (YAML or CLI input)
-   - Initialize execution context with scenario details
-   - Connect to MCP server for browser automation tools
-   - Iteratively generate and execute test steps using LLM
-   - Generate Playwright test code from execution results
-   - Save test files and execution reports
-
-### Key Design Patterns
-- **Async/Await**: All external operations use promises
-- **TypeScript Strict Mode**: ESNext target with NodeNext module resolution
-- **Zod Validation**: Runtime type validation for configurations
-- **Workspace Protocol**: Internal packages referenced via `workspace:*`
-- **Plugin Architecture**: Extensible LLM provider system
-
-## Configuration
-
-### TypeScript
-- Target: ESNext with NodeNext module resolution
-- Strict mode enabled (except `noImplicitAny`)
-- Experimental decorators enabled
-- Source maps generated for debugging
-
-### Biome
-- Indent: 2 spaces
-- Line width: 120 characters
-- Quote style: Single quotes
-- Auto-organize imports enabled
-
-### Playwright
-- Test directory: `./report` (explorer), `./tests` (test-runner)
-- Reporter: HTML with traces and videos
-- Default browser: Chromium
-
-## API Keys and Environment
-
-Required environment variables for LLM providers:
-- `GEMINI_API_KEY`: For Google Gemini integration
-- `ANTHROPIC_API_KEY`: For Claude integration
-
-Optional configurations:
-- Storage state files for authentication
-- Custom trace directories for debugging
-- Browser selection (chromium, firefox, webkit)
+- `pnpm build`는 워크스페이스 패키지를 빌드합니다. 브라우저 조작이나 시나리오 변환을 수정하면 `pnpm --filter test-runner demo`로 로컬 예제도 실행합니다.
+- `pnpm exec biome check <파일 경로>`로 수정한 JS·TS 파일을 검사합니다. 루트의 `pnpm lint`와 `pnpm format`은 파일을 고칩니다.
+- 테스트에는 예제 계정과 화면을 사용합니다. API 키, 브라우저 인증 상태, 실행 로그, 추적 파일은 로컬에서만 보관합니다.
