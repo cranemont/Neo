@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { ExecutionResult } from '../../codegen/ExecutionResult.js';
 import type { ExecutionContext } from '../../codegen/ExecutionContext.js';
+import type { ExecutionResult } from '../../codegen/ExecutionResult.js';
 
 const EvaluationResponseSchema = z.object({
   isValid: z.boolean().describe('Indicates whether the evaluation result is valid'),
@@ -14,7 +14,8 @@ export class EvaluationPrompt {
   private static readonly schema = EvaluationResponseSchema;
 
   static generate(result: ExecutionResult): string {
-    return EVALUATION_PROMPT_V1(result.executionContext, result, JSON.stringify(EvaluationPrompt.schema.shape));
+    const prompt = EVALUATION_PROMPT_V1(result.executionContext, result, JSON.stringify(EvaluationPrompt.schema.shape));
+    return result.executionContext.userInputs.reduce((text, input) => input.mask(text), prompt);
   }
 
   static parseResponse(response: unknown): EvaluationResult {

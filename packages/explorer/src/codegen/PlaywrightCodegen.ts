@@ -1,17 +1,18 @@
 import type { LLMClient } from '../llm/LLMClient.js';
 import { QueryContext } from '../llm/QueryContext.js';
+import { AssistantMessageType } from '../llm/message/types/AssistantMessageType.js';
 import type { ConversationMessage } from '../llm/message/types/ConversationMessage.js';
 import { UserMessageType } from '../llm/message/types/UserMessageType.js';
 import { ToolResult } from '../llm/message/user/ToolResult.js';
 import { BaseUserMessage, TextUserMessage, ToolResultUserMessage } from '../llm/message/user/UserMessage.js';
 import { AssertionPrompt } from '../llm/prompt/assertion.js';
 import { CODEGEN_PROMPT_V1 } from '../llm/prompt/explorer.js';
-import type { ExecutionContext } from './ExecutionContext.js';
-import type { UserInput } from './UserInput.js';
+import logger from '../logger.js';
 import type { MCPClient } from '../mcp/MCPClient.js';
 import { PlaywrightToolResultSchema } from '../mcp/playwright-mcp/ResponseSchema.js';
+import type { ExecutionContext } from './ExecutionContext.js';
 import { ExecutionResult } from './ExecutionResult.js';
-import logger from '../logger.js';
+import type { UserInput } from './UserInput.js';
 
 export class PlaywrightCodegen {
   constructor(
@@ -33,11 +34,7 @@ export class PlaywrightCodegen {
       const tools = await this.mcpClient.listTools();
       const queryContext = new QueryContext([new TextUserMessage(codegenPrompt)], tools);
 
-      let attempts = 0;
-      const isSuccess = false;
-
-      while (!isSuccess && attempts < maxAttempts) {
-        attempts += 1;
+      for (let attempts = 1; attempts <= maxAttempts; attempts++) {
         logger.info(`Attempt ${attempts} of ${context.scenario}`);
 
         const response = await this.llmClient.query(queryContext);
@@ -48,26 +45,32 @@ export class PlaywrightCodegen {
           break;
         }
 
-        if (response.isToolCalled()) {
-          const toolUse = response.toolUse;
+        for (const message of response.messages) {
+          if (!message.isOfType(AssistantMessageType.TOOL_USE)) continue;
+          const toolUse = message.toolUse;
 
           try {
-            logger.info(`Calling tool: ${JSON.stringify(toolUse)}`);
+            logger.info(`Calling tool: ${toolUse.name}`);
             const toolResult = await this.mcpClient.callTool(
               toolUse.name,
               this.unmaskSensitiveData(toolUse.input as Record<string, unknown>, context.userInputs),
               PlaywrightToolResultSchema,
             );
 
-            toolResult.content = this.maskSensitiveData(toolResult.content, context.userInputs);
+            const content = this.maskSensitiveData(toolResult.content, context.userInputs);
 
             this.removeSnapshotFromPastMessages(queryContext.messages);
 
-            queryContext.addUserMessage(new ToolResultUserMessage(ToolResult.success(toolUse, toolResult.content)));
+            const result = toolResult.isError
+              ? ToolResult.error(toolUse, content.map((part) => part.text).join('\n'))
+              : ToolResult.success(toolUse, content);
+            queryContext.addUserMessage(new ToolResultUserMessage(result));
           } catch (error) {
-            logger.error('Error calling tool:', error);
+            logger.warn(`Tool ${toolUse.name} failed`);
             queryContext.addUserMessage(
-              new ToolResultUserMessage(ToolResult.error(toolUse, JSON.stringify({ error: (error as Error).message }))),
+              new ToolResultUserMessage(
+                ToolResult.error(toolUse, this.maskSensitiveData((error as Error).message, context.userInputs)),
+              ),
             );
           }
         }
@@ -99,8 +102,8 @@ export class PlaywrightCodegen {
         lastSnapshot,
       );
     } catch (e) {
-      logger.error('Error during Playwright code generation:', e);
-      return ExecutionResult.ofError(context.id, context, `Code generation failed: ${(e as Error).message}`);
+      const message = this.maskSensitiveData((e as Error).message, context.userInputs);
+      return ExecutionResult.ofError(context.id, context, `Code generation failed: ${message}`);
     }
   }
 
@@ -113,10 +116,11 @@ export class PlaywrightCodegen {
 
   private extractCodeFromMessages(messages: ConversationMessage[]): string {
     return messages
-      .filter((message) => message instanceof BaseUserMessage && message.isOfType(UserMessageType.TOOL_RESULT))
+      .filter((message) => message instanceof ToolResultUserMessage)
+      .filter((message) => !message.toolResult.isError)
       .map((message) => {
         const toolResult = message.toolResult as { content: { text: string }[] };
-        const code = toolResult.content[0].text.match(/```js\n([\s\S]*?)\n```/);
+        const code = toolResult.content[0]?.text.match(/```js\n([\s\S]*?)\n```/);
         if (code?.[1]) {
           return code[1].trim();
         }
@@ -127,9 +131,14 @@ export class PlaywrightCodegen {
 
   private removeSnapshotFromPastMessages(messages: ConversationMessage[]): ConversationMessage[] {
     return messages.map((message) => {
-      if (message instanceof BaseUserMessage && message.isOfType(UserMessageType.TOOL_RESULT)) {
+      if (
+        message instanceof BaseUserMessage &&
+        message.isOfType(UserMessageType.TOOL_RESULT) &&
+        !message.toolResult.isError
+      ) {
         const originalToolResult = message.toolResult as { content: { text: string }[] };
 
+        if (!originalToolResult.content[0]) return message;
         originalToolResult.content[0].text = originalToolResult.content[0].text.replace(
           /- Page Snapshot\s*\n```yaml\n[\s\S]*?\n```/g,
           '- Page Snapshot: [REMOVED]',
@@ -141,9 +150,13 @@ export class PlaywrightCodegen {
 
   private extractLastSnapshotFromMessages(messages: ConversationMessage[]): string | undefined {
     for (const message of messages) {
-      if (message instanceof BaseUserMessage && message.isOfType(UserMessageType.TOOL_RESULT)) {
+      if (
+        message instanceof BaseUserMessage &&
+        message.isOfType(UserMessageType.TOOL_RESULT) &&
+        !message.toolResult.isError
+      ) {
         const toolResult = message.toolResult as { content: { text: string }[] };
-        const snapshotMatch = toolResult.content[0].text.match(/- Page Snapshot\s*\n```yaml\n([\s\S]*?)\n```/);
+        const snapshotMatch = toolResult.content[0]?.text.match(/- Page Snapshot\s*\n```yaml\n([\s\S]*?)\n```/);
         if (snapshotMatch?.[1]) {
           return snapshotMatch[1].trim();
         }

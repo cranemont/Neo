@@ -1,8 +1,7 @@
-import type { QueryContext } from './QueryContext.js';
-import type { LLMResponse } from './message/assistant/LLMResponse.js';
-import type { MessageAdaptor } from './interface/MessageAdaptor.js';
 import type { z } from 'zod';
-import logger from "../logger.js";
+import type { QueryContext } from './QueryContext.js';
+import type { MessageAdaptor } from './interface/MessageAdaptor.js';
+import type { LLMResponse } from './message/assistant/LLMResponse.js';
 
 /**
  * Abstract base class for LLM clients
@@ -36,11 +35,6 @@ export abstract class LLMClient<RequestType = unknown, ResponseType = unknown> {
       throw new Error('Max retries reached');
     }
 
-    try {
-      return await this.query(context, responseSchema, retriesLeft);
-    } catch (error) {
-      logger.error('Retry failed:', error);
-      return this.retry(context, retriesLeft - 1, responseSchema);
-    }
+    return this.query(context, responseSchema, retriesLeft);
   }
 }

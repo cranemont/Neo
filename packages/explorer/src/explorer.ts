@@ -1,9 +1,9 @@
-import type { UserInput } from './codegen/UserInput.js';
-import { Gemini } from './llm/google/Gemini.js';
-import { PlaywrightCodegen } from './codegen/PlaywrightCodegen.js';
 import { ExecutionContext } from './codegen/ExecutionContext.js';
-import logger from './logger.js';
+import { ExecutionResult } from './codegen/ExecutionResult.js';
+import { PlaywrightCodegen } from './codegen/PlaywrightCodegen.js';
+import type { UserInput } from './codegen/UserInput.js';
 import type { BrowserOptionsType } from './config.js';
+import { Gemini } from './llm/google/Gemini.js';
 import { PlaywrightMcpClient } from './mcp/playwright-mcp/PlaywrightMcpClient.js';
 
 export async function explore(
@@ -18,11 +18,12 @@ export async function explore(
   expectation?: string,
   steps?: string[],
 ) {
-  let playwrightMcpClient: PlaywrightMcpClient;
+  const context = ExecutionContext.init(scenario, baseUrl, inputs, domainContext, expectation, steps);
+  let playwrightMcpClient: PlaywrightMcpClient | undefined;
 
   try {
+    if (precondition) throw new Error('Precondition scripts are unsupported. Use a storage state file instead.');
     const llmClient = new Gemini(apiKey);
-    const context = ExecutionContext.init(scenario, baseUrl, inputs, domainContext, expectation, steps);
 
     playwrightMcpClient = new PlaywrightMcpClient(browserOptions, context.id);
     await playwrightMcpClient.connect();
@@ -30,12 +31,8 @@ export async function explore(
     const codegen = new PlaywrightCodegen(llmClient, playwrightMcpClient);
     return await codegen.generate(context, maxAttempts);
   } catch (e) {
-    logger.error('Error during exploration:', e);
-    return null;
+    return ExecutionResult.ofError(context.id, context, e instanceof Error ? e.message : 'Exploration failed');
   } finally {
-    // @ts-ignore
-    if (playwrightMcpClient) {
-      await playwrightMcpClient.close();
-    }
+    await playwrightMcpClient?.close();
   }
 }

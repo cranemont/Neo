@@ -2,63 +2,22 @@
 
 // DOM Elements
 
-import type { ExecutionResult } from "explorer";
+import type { ExecutionResult } from 'explorer';
 
-console.log('Initializing DOM elements');
 const scenarioInput = document.getElementById('scenario');
-console.log('scenarioInput:', scenarioInput);
 const baseUrlInput = document.getElementById('baseUrl');
-console.log('baseUrlInput:', baseUrlInput);
 const apiKeyInput = document.getElementById('apiKey');
-console.log('apiKeyInput:', apiKeyInput);
 const inputsContainer = document.getElementById('inputs-container');
-console.log('inputsContainer:', inputsContainer);
 const addInputButton = document.getElementById('add-input');
-console.log('addInputButton:', addInputButton);
 const domainContextContainer = document.getElementById('domain-context-container');
-console.log('domainContextContainer:', domainContextContainer);
 const addDomainContextButton = document.getElementById('add-domain-context');
-console.log('addDomainContextButton:', addDomainContextButton);
 const runTestButton = document.getElementById('run-test');
-console.log('runTestButton:', runTestButton);
 const clearCacheButton = document.getElementById('clear-cache');
-console.log('clearCacheButton:', clearCacheButton);
 const resultsContainer = document.getElementById('results-container');
-console.log('resultsContainer:', resultsContainer);
 const resultStatus = document.getElementById('result-status');
-console.log('resultStatus:', resultStatus);
 const resultDescription = document.getElementById('result-description');
-console.log('resultDescription:', resultDescription);
 const playwrightCode = document.getElementById('playwright-code');
-console.log('playwrightCode:', playwrightCode);
 const playwrightAssertion = document.getElementById('playwright-assertion');
-console.log('playwrightAssertion:', playwrightAssertion);
-
-// Types matching the explorer package
-// These are TypeScript interfaces, commented out for JavaScript compatibility
-/*
-interface UserInput {
-  key: string;
-  value: string;
-  description: string;
-}
-
-interface TestData {
-  scenario: string;
-  baseUrl: string;
-  userInputs: UserInput[];
-  apiKey: string;
-  domainContext: Record<string, string>;
-}
-
-interface TestResult {
-  id: string;
-  status: 'SUCCESS' | 'FAILURE';
-  description: string;
-  playwrightCodes: string[];
-  playwrightAssertion?: string;
-}
-*/
 
 // Add a new user input row
 function addInputRow(key = '', value = '', description = '') {
@@ -155,10 +114,13 @@ function displayResults(result: ExecutionResult) {
   resultsContainer.style.display = 'block';
 
   // Display status
-  resultStatus.innerHTML = `<h3 class="${result.status.toLowerCase()}">${result.status}</h3>`;
+  const heading = document.createElement('h3');
+  heading.className = result.status.toLowerCase();
+  heading.textContent = result.status;
+  resultStatus.replaceChildren(heading);
 
   // Display description
-  resultDescription.innerHTML = `<p>${result.description}</p>`;
+  resultDescription.textContent = result.description;
 
   // Display Playwright code
   playwrightCode.textContent = result.playwrightCodes.join('\n\n');
@@ -172,9 +134,7 @@ function displayResults(result: ExecutionResult) {
 }
 
 // Event Listeners
-console.log('Setting up DOMContentLoaded event listener');
 document.addEventListener('DOMContentLoaded', () => {
-  console.log('DOMContentLoaded event fired');
   // Add initial input row
   addInputRow();
 
@@ -182,16 +142,12 @@ document.addEventListener('DOMContentLoaded', () => {
   addDomainContextRow();
 
   // Add input button
-  console.log('Setting up click event listener for addInputButton');
   addInputButton.addEventListener('click', () => {
-    console.log('Add Input button clicked');
     addInputRow();
   });
 
   // Add domain context button
-  console.log('Setting up click event listener for addDomainContextButton');
   addDomainContextButton.addEventListener('click', () => {
-    console.log('Add Domain Context button clicked');
     addDomainContextRow();
   });
 
@@ -205,12 +161,9 @@ document.addEventListener('DOMContentLoaded', () => {
       domainContext: getDomainContext(),
     };
 
-    console.log(testData);
-
     try {
       runTestButton.disabled = true;
       runTestButton.textContent = 'Running...';
-      console.log(window.apiserver);
 
       const result: ExecutionResult = await window.apiserver.runTest(testData);
       displayResults(result);

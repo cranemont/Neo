@@ -16,11 +16,11 @@ export class UserInput {
   }
 
   mask(text: string): string {
-    return text.replaceAll(this.value, this.key);
+    return text.replaceAll(this.value, () => this.key);
   }
 
   unmask(text: string) {
-    return text.replaceAll(this.key, this.value);
+    return text.replaceAll(this.key, () => this.value);
   }
 
   get keyWithDescription() {

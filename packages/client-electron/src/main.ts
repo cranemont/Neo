@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTRPCClient, httpBatchLink } from '@trpc/client';
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { BrowserWindow, app, ipcMain } from 'electron';
 import type { AppRouter } from 'explorer';
 import logger from './logger.js';
 
@@ -31,7 +31,7 @@ let explorerServer: any = null;
 const trpc = createTRPCClient<AppRouter>({
   links: [
     httpBatchLink({
-      url: 'http://localhost:3000',
+      url: 'http://127.0.0.1:3000',
     }),
   ],
 });
@@ -56,9 +56,6 @@ async function createWindow() {
   });
 
   mainWindow.loadFile('./static/index.html');
-
-  // Always open DevTools for debugging
-  mainWindow.webContents.openDevTools();
 }
 
 // Handle test execution
@@ -75,7 +72,6 @@ async function runTest(testData: TestData) {
         browser: 'chromium',
       },
     });
-    logger.info('Test result:', result);
 
     return result;
   } catch (error) {

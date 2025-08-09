@@ -83,7 +83,7 @@ export class ExecutionResult {
         userInputs: {
           inputs: this.executionContext.userInputs.map((input) => ({
             key: input.key,
-            value: input.value,
+            value: input.key,
             description: input.description,
           })),
         },

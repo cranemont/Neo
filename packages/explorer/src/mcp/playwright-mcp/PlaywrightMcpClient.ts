@@ -1,11 +1,11 @@
-import { MCPClient } from '../MCPClient.js';
-import type { BrowserOptionsType } from '../../config.js';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type { BrowserOptionsType } from '../../config.js';
+import { MCPClient } from '../MCPClient.js';
 
 export class PlaywrightMcpClient extends MCPClient {
-  private EXECUTION_PATH = '../playwright-mcp/dist/server.js';
-  private args = [this.EXECUTION_PATH];
+  private args = [fileURLToPath(new URL('../../../../playwright-mcp/dist/server.js', import.meta.url))];
 
   constructor(browserOptions: BrowserOptionsType, contextId: string) {
     super(new Client({ name: 'playwright-codegen', version: '1.0.0' }));
@@ -35,7 +35,7 @@ export class PlaywrightMcpClient extends MCPClient {
       this.args.push('--storage-state', browserOptions.storageState);
     }
 
-    this.args.push('--original-cwd', `${process.cwd()}/../../`);
+    this.args.push('--original-cwd', fileURLToPath(new URL('../../../../../', import.meta.url)));
   }
 
   override async connect() {

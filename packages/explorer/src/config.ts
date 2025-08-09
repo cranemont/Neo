@@ -15,7 +15,7 @@ export const BrowserOptions = z
 
 export const UserInput = z.object({
   key: z.string().describe('Input key'),
-  value: z.string().describe('Input value'),
+  value: z.string().min(1).describe('Input value'),
   description: z.string().default('').describe('Optional description of the input'),
 });
 
@@ -33,22 +33,27 @@ export const TestContext = z
   .describe('Test context configuration for the scenario');
 
 export const ExplorerConfig = z.object({
-  apiKey: z.string().describe('API key for the LLM'),
-  maxAttempts: z.number().default(50).describe('Maximum number of attempts to reach the final state'),
+  apiKey: z
+    .string()
+    .min(1, 'Set GEMINI_API_KEY or supply an API key')
+    .default(() => process.env.GEMINI_API_KEY ?? ''),
+  maxAttempts: z.number().int().positive().default(50).describe('Maximum number of attempts to reach the final state'),
   baseUrl: z.string().describe('Global base URL for all scenarios'),
   inputs: z.array(UserInput).default([]).describe('Global inputs for all scenarios'),
   domainContext: z.array(z.string()).default([]).describe('Global domain context for all scenarios'),
-  browserOptions: z.object({
-    ...BrowserOptions.shape,
-    browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
-    headless: z.boolean().default(false),
-    isolated: z.boolean().default(true),
-    saveTrace: z.boolean().default(false),
-    tracesDir: z.string().default('./traces'),
-    userDataDir: z.string().default('./userData'),
-    outputDir: z.string().default('./downloads'),
-    storageState: z.string().optional(),
-  }),
+  browserOptions: z
+    .object({
+      ...BrowserOptions.shape,
+      browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
+      headless: z.boolean().default(false),
+      isolated: z.boolean().default(true),
+      saveTrace: z.boolean().default(false),
+      tracesDir: z.string().default('./traces'),
+      userDataDir: z.string().default('./userData'),
+      outputDir: z.string().default('./downloads'),
+      storageState: z.string().optional(),
+    })
+    .default({}),
   testContexts: z.array(TestContext).nonempty(),
 });
 

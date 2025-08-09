@@ -1,9 +1,9 @@
-import type { LLMClient } from '../llm/LLMClient.js';
 import type { ExecutionResult } from '../codegen/ExecutionResult.js';
-import { EvaluationPrompt, type EvaluationResult } from '../llm/prompt/evaluate.js';
-import { TextUserMessage } from '../llm/message/user/UserMessage.js';
+import type { LLMClient } from '../llm/LLMClient.js';
 import { QueryContext } from '../llm/QueryContext.js';
-import logger from "../logger.js";
+import { TextUserMessage } from '../llm/message/user/UserMessage.js';
+import { EvaluationPrompt, type EvaluationResult } from '../llm/prompt/evaluate.js';
+import logger from '../logger.js';
 
 export class Evaluator {
   constructor(private readonly llmClient: LLMClient) {}
@@ -46,11 +46,10 @@ export class Evaluator {
       return EvaluationPrompt.parseResponse(response.getSerializedLastMessage());
     }
 
-    // throw new Error(`Evaluation failed for result ${executionResult.id}: ${response} || 'Unknown error'`);
-    logger.error(`Evaluation failed for result ${executionResult.id}: ${response} || 'Unknown error'`);
+    logger.warn(`Evaluation returned no verdict for ${executionResult.id}`);
     return {
       isValid: false,
-      reason: `Evaluation failed for result ${executionResult.id}: ${JSON.stringify(response)} || 'Unknown error'`,
+      reason: 'The evaluator did not return a verdict.',
     };
   }
 }

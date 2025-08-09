@@ -1,8 +1,8 @@
+import logger from '../../../logger.js';
+import { AssistantMessageType } from '../types/AssistantMessageType.js';
 import { LLMResponseType } from '../types/LLMResponseType.js';
 import type { AssistantMessage } from './AssistantMessage.js';
 import type { ToolUse } from './ToolUse.js';
-import { AssistantMessageType } from '../types/AssistantMessageType.js';
-import logger from "../../../logger.js";
 
 export class LLMResponse {
   private constructor(
@@ -82,7 +82,6 @@ export class LLMResponse {
         return JSON.parse(jsonMatch[1]);
       } catch (e) {
         logger.error('Failed to parse JSON from last message:', e);
-        logger.error(JSON.stringify(lastMessage));
         throw e;
       }
     }

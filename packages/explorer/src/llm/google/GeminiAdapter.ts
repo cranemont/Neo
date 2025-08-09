@@ -1,19 +1,21 @@
 import { type Content, FinishReason, type GenerateContentResponse, type Part } from '@google/genai';
+import logger from '../../logger.js';
 import type { MessageAdaptor } from '../interface/MessageAdaptor.js';
 import {
   type AssistantMessage,
   TextAssistantMessage,
   ToolUseAssistantMessage,
 } from '../message/assistant/AssistantMessage.js';
-import { AssistantMessageType } from '../message/types/AssistantMessageType.js';
-import { BaseUserMessage, type UserMessage } from '../message/user/UserMessage.js';
-import { UserMessageType } from '../message/types/UserMessageType.js';
 import { LLMResponse } from '../message/assistant/LLMResponse.js';
 import { ToolUse } from '../message/assistant/ToolUse.js';
+import { AssistantMessageType } from '../message/types/AssistantMessageType.js';
 import type { ConversationMessage } from '../message/types/ConversationMessage.js';
-import logger from "../../logger.js";
+import { UserMessageType } from '../message/types/UserMessageType.js';
+import { BaseUserMessage, type UserMessage } from '../message/user/UserMessage.js';
 
 export class GeminiAdapter implements MessageAdaptor<Content[], GenerateContentResponse> {
+  private readonly modelParts = new WeakMap<AssistantMessage, Part>();
+
   toResponse(response: GenerateContentResponse): LLMResponse {
     const id = crypto.randomUUID();
 
@@ -24,22 +26,21 @@ export class GeminiAdapter implements MessageAdaptor<Content[], GenerateContentR
     const candidate = response.candidates[0];
     const messages: AssistantMessage[] = [];
 
-    if (response.text) {
-      messages.push(new TextAssistantMessage(id, response.text));
+    for (const part of candidate.content?.parts ?? []) {
+      const call = part.functionCall;
+      let message: AssistantMessage;
+      if (call?.name) {
+        message = new ToolUseAssistantMessage(id, new ToolUse(call.id ?? '', call.args ?? {}, call.name));
+      } else if (part.text !== undefined) {
+        message = new TextAssistantMessage(id, part.text);
+      } else {
+        continue;
+      }
+      this.modelParts.set(message, part);
+      messages.push(message);
     }
 
-    if (response.functionCalls) {
-      for (const functionCall of response.functionCalls) {
-        messages.push(
-          new ToolUseAssistantMessage(
-            id,
-            new ToolUse(functionCall.id || '', functionCall.args || {}, functionCall.name || ''),
-          ),
-        );
-      }
-
-      logger.info(`Tool use detected: ${JSON.stringify(response.functionCalls)}`);
-
+    if (messages.some((message) => message.isOfType(AssistantMessageType.TOOL_USE))) {
       return LLMResponse.ofToolUse(id, messages, response);
     }
 
@@ -51,23 +52,26 @@ export class GeminiAdapter implements MessageAdaptor<Content[], GenerateContentR
         logger.info('Max tokens reached');
         return LLMResponse.ofMaxTokens(id, messages, response);
       default:
-        throw new Error(`Unhandled finish reason: ${candidate.finishReason}, response: ${JSON.stringify(response)}`);
+        throw new Error(`Unhandled finish reason: ${candidate.finishReason}`);
     }
   }
 
   toRequest(messages: ConversationMessage[]): Content[] {
-    return messages.map((message) => {
-      if (message instanceof BaseUserMessage) {
-        return {
-          role: 'user',
-          parts: [this.userMessageToPart(message)],
-        };
+    const contents: Content[] = [];
+    for (const message of messages) {
+      const user = message instanceof BaseUserMessage;
+      const role = user ? 'user' : 'model';
+      const part = user
+        ? this.userMessageToPart(message)
+        : (this.modelParts.get(message) ?? this.assistantMessageToPart(message));
+      const previous = contents.at(-1);
+      if (previous?.role === role && previous.parts) {
+        previous.parts.push(part);
+      } else {
+        contents.push({ role, parts: [part] });
       }
-      return {
-        role: 'model',
-        parts: [this.assistantMessageToPart(message)],
-      };
-    });
+    }
+    return contents;
   }
 
   private userMessageToPart(message: UserMessage): Part {

@@ -1,3 +1,5 @@
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { Recorder } from './codegen/Recorder.js';
 import logger from './logger.js';
 
@@ -23,7 +25,8 @@ export async function record(options: {
       `,
     );
 
-    const { browser, context, page } = await Recorder.startRecording({
+    await mkdir(dirname(defaultOutputFile), { recursive: true });
+    const { browser } = await Recorder.startRecording({
       ...options,
       outputFile: defaultOutputFile,
     });

@@ -1,77 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { type Connection, createConnection } from '@playwright/mcp';
-import { program } from "commander";
+import { program } from 'commander';
 import logger from './logger.js';
-import path from 'node:path';
-import fs from 'node:fs';
-
-// const preconditionsDir = path.resolve(process.cwd(), '../explorer/preconditions');
-//
-// async function extractTestCode(filePath: string): Promise<string> {
-//   const content = await fs.promises.readFile(filePath, 'utf-8');
-//   const testMatch = content.match(/test\(['"](.+)['"],\s*async\s*\(\{\s*page\s*\}\)\s*=>\s*{([\s\S]*?)}\);/);
-//   if (!testMatch) {
-//     throw new Error('No test found in file');
-//   }
-//   return testMatch[2].trim();
-// }
-//
-// function createTestFunction(testCode: string): (page: Page) => Promise<void> {
-//   return new Function(
-//     'page',
-//     `
-//     return (async () => {
-//       ${testCode}
-//     })();
-//   `,
-//   ) as (page: Page) => Promise<void>;
-// }
-//
-// async function loadInitializationCode(preconditionName: string): Promise<(page: Page) => Promise<void>> {
-//   try {
-//     const testFilePath = path.join(preconditionsDir, `${preconditionName}.spec.ts`);
-//
-//     try {
-//       await fs.promises.access(testFilePath);
-//     } catch {
-//       throw new Error(`Precondition file not found: ${preconditionName}.spec.ts`);
-//     }
-//
-//     const testCode = await extractTestCode(testFilePath);
-//     console.error(testCode);
-//     return createTestFunction(testCode);
-//   } catch (error) {
-//     console.error('Failed to load initialization code:', error);
-//     throw error;
-//   }
-// }
-//
-// const originalSetupBrowserContext = Context.prototype._setupBrowserContext;
-// Context.prototype._setupBrowserContext = async function () {
-//   const result = await originalSetupBrowserContext.call(this);
-//
-//   if (this._currentTab) {
-//     try {
-//       const preconditionName = process.env.PRECONDITION_NAME;
-//       if (!preconditionName) {
-//         console.log('No precondition specified. Skipping initialization.');
-//         return result;
-//       }
-//
-//       const initializationCode = await loadInitializationCode(preconditionName);
-//       console.error(initializationCode.toString());
-//       await initializationCode(this._currentTab.page);
-//       console.error(`Initialization code from ${preconditionName}.spec.ts executed successfully`);
-//     } catch (error) {
-//       console.error('Failed to execute initialization code:', error);
-//       const errorPage = this._currentTab.page;
-//       this._currentTab.page = await result.browserContext.newPage();
-//       await errorPage.close();
-//     }
-//   }
-//
-//   return result;
-// };
 
 interface ServerOptions {
   browserName: 'chromium' | 'firefox' | 'webkit';
@@ -84,8 +16,6 @@ interface ServerOptions {
   storageState?: string;
   originalCwd?: string;
 }
-
-// TODO: implement contextGetter to use preconditions
 
 export class PlaywrightServer {
   private connection: Connection | null = null;
@@ -106,15 +36,7 @@ export class PlaywrightServer {
       }
 
       if (resolvedStorageState) {
-        try {
-          await fs.promises.access(resolvedStorageState, fs.constants.F_OK);
-          logger.info(`StorageState file found: ${resolvedStorageState}`);
-        } catch (error) {
-          logger.error(
-            `StorageState file not found: ${resolvedStorageState}. Using default context without stored state.`,
-          );
-          resolvedStorageState = undefined;
-        }
+        await fs.promises.access(resolvedStorageState, fs.constants.R_OK);
       }
 
       this.connection = await createConnection({
@@ -175,21 +97,21 @@ program
       originalCwd: options.originalCwd,
     });
 
-    const cleanup = async () => {
+    const cleanup = async (code = 0) => {
       logger.info('Server stopped');
       await server.stop();
-      process.exit(0);
+      process.exit(code);
     };
 
-    process.on('SIGINT', cleanup);
-    process.on('SIGTERM', cleanup);
+    process.on('SIGINT', () => cleanup());
+    process.on('SIGTERM', () => cleanup());
 
     try {
       await server.start();
       logger.info('Server started');
     } catch (error) {
       logger.error('Error starting server:', error);
-      await cleanup();
+      await cleanup(1);
     }
   });
 
