@@ -5,7 +5,7 @@ export interface TestScenario {
   actions: PlaywrightAction[];
   preconditions?: string[];
   assertions?: PlaywrightAction[];
-  createdAt: string;
+  createdAt?: string;
 }
 
 export interface PlaywrightAction {

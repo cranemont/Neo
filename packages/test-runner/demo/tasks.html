@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Task list</title>
+  </head>
+  <body>
+    <main>
+      <h1>Task list</h1>
+      <form>
+        <label for="task">Task</label>
+        <input id="task" name="task" required>
+        <button type="submit">Add task</button>
+      </form>
+      <ul aria-label="Tasks"></ul>
+    </main>
+    <script>
+      const form = document.querySelector('form');
+      const tasks = document.querySelector('ul');
+
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const item = document.createElement('li');
+        item.textContent = form.elements.task.value;
+        tasks.append(item);
+        form.reset();
+      });
+    </script>
+  </body>
+</html>

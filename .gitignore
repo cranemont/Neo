@@ -130,9 +130,9 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
-/test-results/
-/playwright-report/
-/blob-report/
+test-results/
+playwright-report/
+blob-report/
 /playwright/.cache/
 browser-data/
 
@@ -141,3 +141,11 @@ browser-data/
 
 traces/
 report/
+test_result.json
+storage.json
+storage-state.json
+userData/
+user-data/
+downloads/
+/packages/explorer/preconditions/recording-*.spec.*
+.DS_Store

@@ -1,0 +1,13 @@
+{
+  "id": "add-task",
+  "scenario": "Add a task to the list",
+  "baseUrl": "http://127.0.0.1:4173",
+  "actions": [
+    { "toolName": "playwright_navigate", "parameters": { "url": "/" } },
+    { "toolName": "playwright_fill", "parameters": { "selector": "#task", "value": "Review the release notes" } },
+    { "toolName": "playwright_click", "parameters": { "selector": "button[type='submit']" } }
+  ],
+  "assertions": [
+    { "toolName": "playwright_count", "parameters": { "selector": "li:text-is('Review the release notes')", "count": 1 } }
+  ]
+}

@@ -1,4 +1,5 @@
 import type { ConversionResult, PlaywrightAction, TestScenario } from '../types';
+import { parseCount } from '../types/count';
 
 const ERROR_MESSAGES = {
   INVALID_SCENARIO: 'Invalid scenario: missing required fields',
@@ -10,19 +11,6 @@ const ERROR_MESSAGES = {
  * 테스트 시나리오를 Playwright 테스트 파일로 변환하는 클래스
  */
 export class ScenarioConverter {
-  private readonly SUPPORTED_ACTIONS = [
-    'playwright_navigate',
-    'playwright_click',
-    'playwright_hover',
-    'playwright_fill',
-    'playwright_select',
-    'playwright_screenshot',
-    'playwright_expect_response',
-    'playwright_assert_response',
-    'playwright_url',
-    'playwright_count',
-  ] as const;
-
   constructor(
     private scenario: TestScenario,
     private options = {
@@ -36,23 +24,13 @@ export class ScenarioConverter {
    * @throws {Error} 시나리오가 유효하지 않거나 지원되지 않는 액션이 포함된 경우
    */
   private validateScenario() {
-    if (!this.scenario.id || !this.scenario.scenario || !this.scenario.actions) {
+    if (!this.scenario.id || !this.scenario.scenario || !Array.isArray(this.scenario.actions)) {
       throw new Error(ERROR_MESSAGES.INVALID_SCENARIO);
     }
 
-    // 액션 검증
-    this.scenario.actions.forEach((action) => {
-      if (!this.SUPPORTED_ACTIONS.includes(action.toolName as any)) {
-        throw new Error(ERROR_MESSAGES.UNSUPPORTED_ACTION(action.toolName));
-      }
-    });
-
-    // assertion이 있는 경우 검증
-    this.scenario.assertions?.forEach((assertion) => {
-      if (!this.SUPPORTED_ACTIONS.includes(assertion.toolName as any)) {
-        throw new Error(ERROR_MESSAGES.UNSUPPORTED_ACTION(assertion.toolName));
-      }
-    });
+    if (typeof this.scenario.id !== 'string' || /[/\\]/.test(this.scenario.id)) {
+      throw new Error('Scenario ID must be a filename without directory separators.');
+    }
 
     // 상대 URL assertion이 있는 경우 baseUrl 검증
     if (
@@ -63,6 +41,20 @@ export class ScenarioConverter {
     ) {
       throw new Error(ERROR_MESSAGES.MISSING_BASE_URL);
     }
+  }
+
+  private responseName(id: string): string {
+    const index = this.scenario.actions.findIndex(
+      (action) => action.toolName === 'playwright_expect_response' && action.parameters.id === id,
+    );
+    if (index === -1) throw new Error(`Unknown response ID: ${id}`);
+    return `response${index + 1}`;
+  }
+
+  private comment(action: PlaywrightAction): string {
+    if (!this.options.includeComments || !action.description) return '';
+    const text = action.description.replace(/[\r\n\u2028\u2029]+/g, ' ');
+    return `  // ${text}\n`;
   }
 
   /**
@@ -88,26 +80,27 @@ export class ScenarioConverter {
 
     switch (toolName) {
       case 'playwright_navigate':
-        return `await page.goto('${parameters.url}');`;
+        return `await page.goto(${JSON.stringify(parameters.url)});`;
 
       case 'playwright_click':
-        return `await page.click('${parameters.selector}');`;
+        return `await page.click(${JSON.stringify(parameters.selector)});`;
 
       case 'playwright_hover':
-        return `await page.hover('${parameters.selector}');`;
+        return `await page.hover(${JSON.stringify(parameters.selector)});`;
 
       case 'playwright_fill':
-        return `await page.fill('${parameters.selector}', '${parameters.value}');`;
+        return `await page.fill(${JSON.stringify(parameters.selector)}, ${JSON.stringify(parameters.value)});`;
 
       case 'playwright_select':
-        return `await page.selectOption('${parameters.selector}', '${parameters.value}');`;
+        return `await page.selectOption(${JSON.stringify(parameters.selector)}, ${JSON.stringify(parameters.value)});`;
 
-      case 'playwright_screenshot':
+      case 'playwright_screenshot': {
         const options = parameters.fullPage ? 'fullPage: true' : '';
-        return `await page.screenshot({ path: '${parameters.name}.png'${options ? ', ' + options : ''} });`;
+        return `await page.screenshot({ path: ${JSON.stringify(`${parameters.name}.png`)}${options ? `, ${options}` : ''} });`;
+      }
 
       case 'playwright_expect_response':
-        return `const ${parameters.id}Response = await page.waitForResponse('${parameters.url}');`;
+        return `const ${this.responseName(parameters.id)} = await page.waitForResponse(${JSON.stringify(parameters.url)});`;
 
       default:
         throw new Error(ERROR_MESSAGES.UNSUPPORTED_ACTION(toolName));
@@ -121,7 +114,7 @@ export class ScenarioConverter {
     if (!this.scenario.preconditions?.length) return '';
 
     const preconditionSteps = this.scenario.preconditions
-      .map((scenarioId) => `  await runScenario(page, "${scenarioId}");`)
+      .map((scenarioId) => `  await runScenario(page, ${JSON.stringify(scenarioId)});`)
       .join('\n');
 
     return `// 사전 조건 설정
@@ -140,9 +133,7 @@ ${preconditionSteps}
     const assertionSteps = this.scenario.assertions
       .map((assertion) => {
         const step = this.convertAssertionToStep(assertion);
-        return this.options.includeComments
-          ? `  // ${assertion.description || assertion.toolName}\n  ${step}`
-          : `  ${step}`;
+        return `${this.comment(assertion)}  ${step}`;
       })
       .join('\n\n');
 
@@ -160,29 +151,24 @@ ${preconditionSteps}
     switch (toolName) {
       case 'playwright_assert_response':
         if (parameters.value) {
-          return `const responseText = await ${parameters.id}Response.text();
-  expect(responseText).toContain('${parameters.value}');`;
+          return `expect(await ${this.responseName(parameters.id)}.text()).toContain(${JSON.stringify(parameters.value)});`;
         }
-        return `expect(${parameters.id}Response.ok()).toBeTruthy();`;
+        return `expect(${this.responseName(parameters.id)}.ok()).toBeTruthy();`;
 
-      case 'playwright_url':
+      case 'playwright_url': {
         const expectedUrl = parameters.url.startsWith('/')
           ? `${this.scenario.baseUrl}${parameters.url}`
           : parameters.url;
-        return `await expect(page).toHaveURL('${expectedUrl}');`;
+        return `await expect(page).toHaveURL(${JSON.stringify(expectedUrl)});`;
+      }
 
-      case 'playwright_count':
-        let count = 1; // 기본값
-        if (typeof parameters.count === 'number') {
-          count = parameters.count;
-        } else if (typeof parameters.count === 'string') {
-          // '> 0'와 같은 형식에서 숫자만 추출
-          const match = parameters.count.match(/\d+/);
-          if (match) {
-            count = Number.parseInt(match[0], 10);
-          }
-        }
-        return `await expect(page.locator('${parameters.selector}')).toHaveCount(${count});`;
+      case 'playwright_count': {
+        const { count, greaterThan } = parseCount(parameters.count);
+        const locator = `page.locator(${JSON.stringify(parameters.selector)})`;
+        return greaterThan
+          ? `await expect.poll(() => ${locator}.count()).toBeGreaterThan(${count});`
+          : `await expect(${locator}).toHaveCount(${count});`;
+      }
 
       default:
         throw new Error(ERROR_MESSAGES.UNSUPPORTED_ACTION(toolName));
@@ -199,13 +185,12 @@ ${preconditionSteps}
     const steps = this.scenario.actions
       .map((action) => {
         const step = this.convertActionToStep(action);
-        return this.options.includeComments ? `  // ${action.description || action.toolName}\n  ${step}` : `  ${step}`;
+        return `${this.comment(action)}  ${step}`;
       })
       .join('\n\n');
 
-    const testCode = `${this.generateImports()}
-${this.generatePreconditions()}
-test('${this.scenario.scenario}', async ({ page }) => {
+    const testCode = `${this.generateImports()}${this.generatePreconditions()}
+test(${JSON.stringify(this.scenario.scenario)}, async ({ page }) => {
 ${steps}${this.generateAssertions()}
 });
 `;

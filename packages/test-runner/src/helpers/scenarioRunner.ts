@@ -1,6 +1,7 @@
-import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { type Page, expect } from '@playwright/test';
+import { parseCount } from '../types/count';
 
 export async function runScenario(page: Page, scenarioId: string): Promise<void> {
   // 시나리오 JSON 파일 읽기
@@ -41,27 +42,28 @@ export async function runScenario(page: Page, scenarioId: string): Promise<void>
   }
 
   // 시나리오의 assertions 실행
-  for (const assertion of scenario.assertions) {
+  for (const assertion of scenario.assertions ?? []) {
     switch (assertion.toolName) {
-      case 'playwright_assert_response':
+      case 'playwright_assert_response': {
         const response = await page.waitForResponse(assertion.parameters.url);
         expect(response.ok()).toBeTruthy();
         break;
+      }
 
       case 'playwright_url':
         await expect(page).toHaveURL(assertion.parameters.url);
         break;
 
-      case 'playwright_count':
-        const elements = await page.locator(assertion.parameters.selector);
-        const count = await elements.count();
-        if (assertion.parameters.count.startsWith('>')) {
-          const expected = Number.parseInt(assertion.parameters.count.slice(1));
-          expect(count).toBeGreaterThan(expected);
+      case 'playwright_count': {
+        const locator = page.locator(assertion.parameters.selector);
+        const { count, greaterThan } = parseCount(assertion.parameters.count);
+        if (greaterThan) {
+          await expect.poll(() => locator.count()).toBeGreaterThan(count);
         } else {
-          expect(count).toBe(Number.parseInt(assertion.parameters.count));
+          await expect(locator).toHaveCount(count);
         }
         break;
+      }
     }
   }
 }

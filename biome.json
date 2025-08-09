@@ -4,12 +4,12 @@
     "enabled": true,
     "clientKind": "git",
     "useIgnoreFile": true,
-    "defaultBranch": "develop"
+    "defaultBranch": "main"
   },
   "files": {
     "ignoreUnknown": false,
     "include": ["packages/**/*.js", "packages/**/*.ts"],
-    "ignore": ["test"]
+    "ignore": ["test", "packages/test-runner/tests/add-task.spec.ts"]
   },
   "formatter": {
     "enabled": true,

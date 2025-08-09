@@ -9,7 +9,9 @@
     "dev": "ts-node src/cli.ts",
     "convert": "ts-node src/cli.ts",
     "test": "playwright test",
-    "test:ui": "playwright test --ui-port=9222"
+    "test:ui": "playwright test --ui-port=9222",
+    "demo:serve": "node demo/server.cjs",
+    "demo": "tsc && node dist/cli.js scenarios/add-task.json && playwright test add-task.spec.ts"
   },
   "devDependencies": {
     "ts-node": "^10.9.2"

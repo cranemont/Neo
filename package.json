@@ -4,6 +4,7 @@
   "description": "Neo Monorepo",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.11.0",
   "scripts": {
     "format": "biome format --write ./",
     "lint": "biome check --write ./",
@@ -17,7 +18,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "@playwright/test": "^1.53.0-alpha-2025-06-01",
     "@trpc/client": "^11.3.1",
